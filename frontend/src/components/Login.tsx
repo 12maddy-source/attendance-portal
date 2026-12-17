@@ -33,9 +33,10 @@ const Login: React.FC = () => {
         
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Email:</label>
-            <input
-              type="email"
+            <label htmlFor="email" style={styles.label}>Email:</label>
+<input
+  id="email"
+  type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -44,9 +45,10 @@ const Login: React.FC = () => {
           </div>
           
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Password:</label>
-            <input
-              type="password"
+            <label htmlFor="password" style={styles.label}>Password:</label>
+<input
+  id="password"
+  type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +12,7 @@ const Register: React.FC = () => {
     department: '',
     position: ''
   });
+
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
@@ -42,12 +44,16 @@ const Register: React.FC = () => {
     <div style={styles.container}>
       <div style={styles.card}>
         <h2 style={styles.title}>Employee Registration</h2>
+
         {error && <div style={styles.error}>{error}</div>}
-        
+
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Employee ID:</label>
+            <label htmlFor="employeeId" style={styles.label}>
+              Employee ID:
+            </label>
             <input
+              id="employeeId"
               type="text"
               name="employeeId"
               value={formData.employeeId}
@@ -56,10 +62,11 @@ const Register: React.FC = () => {
               style={styles.input}
             />
           </div>
-          
+
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Name:</label>
+            <label htmlFor="name" style={styles.label}>Name:</label>
             <input
+              id="name"
               type="text"
               name="name"
               value={formData.name}
@@ -68,10 +75,11 @@ const Register: React.FC = () => {
               style={styles.input}
             />
           </div>
-          
+
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Email:</label>
+            <label htmlFor="email" style={styles.label}>Email:</label>
             <input
+              id="email"
               type="email"
               name="email"
               value={formData.email}
@@ -80,10 +88,11 @@ const Register: React.FC = () => {
               style={styles.input}
             />
           </div>
-          
+
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Password:</label>
+            <label htmlFor="password" style={styles.label}>Password:</label>
             <input
+              id="password"
               type="password"
               name="password"
               value={formData.password}
@@ -92,10 +101,11 @@ const Register: React.FC = () => {
               style={styles.input}
             />
           </div>
-          
+
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Department:</label>
+            <label htmlFor="department" style={styles.label}>Department:</label>
             <input
+              id="department"
               type="text"
               name="department"
               value={formData.department}
@@ -104,10 +114,11 @@ const Register: React.FC = () => {
               style={styles.input}
             />
           </div>
-          
+
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Position:</label>
+            <label htmlFor="position" style={styles.label}>Position:</label>
             <input
+              id="position"
               type="text"
               name="position"
               value={formData.position}
@@ -116,16 +127,16 @@ const Register: React.FC = () => {
               style={styles.input}
             />
           </div>
-          
-          <button 
-            type="submit" 
+
+          <button
+            type="submit"
             disabled={loading}
             style={styles.button}
           >
             {loading ? 'Registering...' : 'Register'}
           </button>
         </form>
-        
+
         <p style={styles.link}>
           Already have an account? <Link to="/login">Login here</Link>
         </p>
