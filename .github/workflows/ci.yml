@@ -32,9 +32,11 @@ jobs:
         run: npm ci
         working-directory: backend
 
-      - name: Run backend tests
+            - name: Run backend tests
         run: npm test -- --runInBand
         working-directory: backend
+        env:
+          JWT_SECRET: ci-test-secret-only-not-for-production
 
       - name: Build backend
         run: npm run build
