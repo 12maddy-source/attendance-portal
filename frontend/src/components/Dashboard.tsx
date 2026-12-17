@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { Link } from 'react-router-dom';
 
 interface AttendanceRecord {
   id: number;
@@ -93,9 +94,14 @@ const Dashboard: React.FC = () => {
       <header style={styles.header}>
         <h1>Employee Dashboard</h1>
         <div style={styles.userInfo}>
-          <span>Welcome, {employee?.name}</span>
-          <button onClick={logout} style={styles.logoutBtn}>Logout</button>
-        </div>
+  <span>Welcome, {employee?.name}</span>
+
+  <Link to="/profile" style={styles.profileBtn}>
+    My Profile
+  </Link>
+
+  <button onClick={logout} style={styles.logoutBtn}>Logout</button>
+</div>
       </header>
 
       <div style={styles.content}>
@@ -196,6 +202,14 @@ const styles = {
     alignItems: 'center',
     gap: '1rem'
   },
+  profileBtn: {
+  padding: '0.5rem 1rem',
+  backgroundColor: '#007bff',
+  color: 'white',
+  textDecoration: 'none',
+  borderRadius: '4px',
+  cursor: 'pointer'
+},
   logoutBtn: {
     padding: '0.5rem 1rem',
     backgroundColor: '#dc3545',
