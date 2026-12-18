@@ -32,11 +32,16 @@ jobs:
         run: npm ci
         working-directory: backend
 
-      - name: Run backend tests
-        run: npm test -- --runInBand
+      - name: Run backend security audit
+        run: npm audit --audit-level=high
+        working-directory: backend
+
+      - name: Run backend tests with coverage
+        run: npm test -- --runInBand --coverage
         working-directory: backend
         env:
           JWT_SECRET: ci-only-test-secret-0123456789abcdef0123456789abcdef
+
       - name: Build backend
         run: npm run build
         working-directory: backend
@@ -62,8 +67,13 @@ jobs:
         run: npm ci
         working-directory: frontend
 
-      - name: Run frontend tests
-        run: npm test -- --watchAll=false --runInBand
+      - name: Run frontend security audit
+        run: npm audit --audit-level=high
+        working-directory: frontend
+        continue-on-error: true
+
+      - name: Run frontend tests with coverage
+        run: npm test -- --watchAll=false --runInBand --coverage
         working-directory: frontend
         env:
           CI: true
