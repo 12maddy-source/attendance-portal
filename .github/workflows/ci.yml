@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "feature/**"
+      - main
   pull_request:
     branches:
       - main
@@ -13,6 +14,10 @@ permissions:
   contents: read
 
 jobs:
+
+  # ==========================================
+  # BACKEND CI
+  # ==========================================
   backend-ci:
     name: Backend CI
     runs-on: ubuntu-latest
@@ -46,8 +51,11 @@ jobs:
         run: npm run build
         working-directory: backend
         env:
-          JWT_SECRET: test-secret-for-ci-only
+          JWT_SECRET: ci-only-test-secret-0123456789abcdef0123456789abcdef
 
+  # ==========================================
+  # FRONTEND CI
+  # ==========================================
   frontend-ci:
     name: Frontend CI
     runs-on: ubuntu-latest

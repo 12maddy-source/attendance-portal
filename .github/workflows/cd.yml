@@ -1,0 +1,227 @@
+name: Attendance Portal CD
+
+on:
+  workflow_run:
+    workflows: ["Attendance Portal CI"]
+    types:
+      - completed
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-southeast-2
+  BUCKET: attendance-portal-deployments-2026
+
+  VPC_ID: vpc-029e545ca45e7be7f
+  PRIVATE_APP_RT: rtb-0d7d76d1df1111c76
+  PRIVATE_DATABASE_RT: rtb-0c1b0eb6686c7a4a6
+
+  FRONTEND_LT: lt-09e0708ded2134973
+  BACKEND_LT: lt-09a59772253cbe00c
+
+  FRONTEND_ASG: Attendance-Frontend-ASG
+  BACKEND_ASG: Attendance-Backend-ASG
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Get the exact commit that passed CI
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      # 2. Configure AWS access through GitHub OIDC
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 3. Build backend deployment package
+      - name: Build backend package
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm ci --omit=dev
+
+          mkdir -p ../deployment/backend
+
+          cp -a dist node_modules package.json package-lock.json ../deployment/backend/
+
+          cd ../deployment/backend
+          zip -qr ../../backend.zip .
+
+      # 4. Build frontend deployment package
+      - name: Build frontend package
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+          cd build
+          zip -qr ../../frontend.zip .
+
+      # 5. Ensure S3 Gateway Endpoint exists
+      - name: Ensure S3 Gateway Endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SERVICE="com.amazonaws.${AWS_REGION}.s3"
+
+          ENDPOINT_ID=$(aws ec2 describe-vpc-endpoints \
+            --filters \
+              "Name=vpc-id,Values=${VPC_ID}" \
+              "Name=service-name,Values=${SERVICE}" \
+              "Name=vpc-endpoint-type,Values=Gateway" \
+            --query 'VpcEndpoints[0].VpcEndpointId' \
+            --output text)
+
+          if [ "$ENDPOINT_ID" = "None" ] || [ -z "$ENDPOINT_ID" ]; then
+            echo "Creating S3 Gateway Endpoint..."
+
+            aws ec2 create-vpc-endpoint \
+              --vpc-id "$VPC_ID" \
+              --service-name "$SERVICE" \
+              --vpc-endpoint-type Gateway \
+              --route-table-ids \
+                "$PRIVATE_APP_RT" \
+                "$PRIVATE_DATABASE_RT"
+          else
+            echo "S3 Gateway Endpoint already exists: $ENDPOINT_ID"
+
+            ROUTE_TABLES=$(aws ec2 describe-vpc-endpoints \
+              --vpc-endpoint-ids "$ENDPOINT_ID" \
+              --query 'VpcEndpoints[0].RouteTableIds' \
+              --output text)
+
+            ADD_TABLES=()
+
+            for RT in "$PRIVATE_APP_RT" "$PRIVATE_DATABASE_RT"; do
+              if ! grep -qw "$RT" <<< "$ROUTE_TABLES"; then
+                ADD_TABLES+=("$RT")
+              fi
+            done
+
+            if [ "${#ADD_TABLES[@]}" -gt 0 ]; then
+              aws ec2 modify-vpc-endpoint \
+                --vpc-endpoint-id "$ENDPOINT_ID" \
+                --add-route-table-ids "${ADD_TABLES[@]}"
+            else
+              echo "Both private route tables are already associated."
+            fi
+          fi
+
+      # 6. Upload releases to S3
+      - name: Upload application releases
+        run: |
+          RELEASE="${{ github.event.workflow_run.head_sha }}"
+
+          aws s3 cp backend.zip \
+            "s3://${BUCKET}/releases/${RELEASE}/backend.zip"
+
+          aws s3 cp frontend.zip \
+            "s3://${BUCKET}/releases/${RELEASE}/frontend.zip"
+
+      # 7. Prepare frontend User Data
+      - name: Prepare frontend User Data
+        run: |
+          RELEASE="${{ github.event.workflow_run.head_sha }}"
+
+          sed "s/REPLACE_WITH_RELEASE_ID/${RELEASE}/g" \
+            scripts/frontend-user-data.sh > frontend-user-data.sh
+
+          base64 -w 0 frontend-user-data.sh > frontend-user-data.b64
+
+      # 8. Prepare backend User Data
+      - name: Prepare backend User Data
+        run: |
+          RELEASE="${{ github.event.workflow_run.head_sha }}"
+
+          sed "s/REPLACE_WITH_RELEASE_ID/${RELEASE}/g" \
+            scripts/backend-user-data.sh > backend-user-data.sh
+
+          base64 -w 0 backend-user-data.sh > backend-user-data.b64
+
+      # 9. Create frontend Launch Template version
+      - name: Create frontend Launch Template version
+        run: |
+          jq -n \
+            --arg userdata "$(cat frontend-user-data.b64)" \
+            '{UserData: $userdata}' > frontend-lt-data.json
+
+          FRONTEND_VERSION=$(aws ec2 create-launch-template-version \
+            --launch-template-id "$FRONTEND_LT" \
+            --source-version '$Latest' \
+            --launch-template-data file://frontend-lt-data.json \
+            --query 'LaunchTemplateVersion.VersionNumber' \
+            --output text)
+
+          echo "Frontend Launch Template version: $FRONTEND_VERSION"
+          echo "FRONTEND_VERSION=$FRONTEND_VERSION" >> "$GITHUB_ENV"
+
+      # 10. Create backend Launch Template version
+      - name: Create backend Launch Template version
+        run: |
+          jq -n \
+            --arg userdata "$(cat backend-user-data.b64)" \
+            '{UserData: $userdata}' > backend-lt-data.json
+
+          BACKEND_VERSION=$(aws ec2 create-launch-template-version \
+            --launch-template-id "$BACKEND_LT" \
+            --source-version '$Latest' \
+            --launch-template-data file://backend-lt-data.json \
+            --query 'LaunchTemplateVersion.VersionNumber' \
+            --output text)
+
+          echo "Backend Launch Template version: $BACKEND_VERSION"
+          echo "BACKEND_VERSION=$BACKEND_VERSION" >> "$GITHUB_ENV"
+
+      # 11. Update frontend Auto Scaling Group
+      - name: Update frontend Auto Scaling Group
+        run: |
+          aws autoscaling update-auto-scaling-group \
+            --auto-scaling-group-name "$FRONTEND_ASG" \
+            --launch-template \
+              "LaunchTemplateId=${FRONTEND_LT},Version=${FRONTEND_VERSION}"
+
+      # 12. Update backend Auto Scaling Group
+      - name: Update backend Auto Scaling Group
+        run: |
+          aws autoscaling update-auto-scaling-group \
+            --auto-scaling-group-name "$BACKEND_ASG" \
+            --launch-template \
+              "LaunchTemplateId=${BACKEND_LT},Version=${BACKEND_VERSION}"
+
+      # 13. Refresh existing instances if capacity is running
+      - name: Refresh Auto Scaling instances
+        run: |
+          for ASG in "$BACKEND_ASG" "$FRONTEND_ASG"; do
+
+            DESIRED=$(aws autoscaling describe-auto-scaling-groups \
+              --auto-scaling-group-names "$ASG" \
+              --query 'AutoScalingGroups[0].DesiredCapacity' \
+              --output text)
+
+            if [ "$DESIRED" -gt 0 ]; then
+              echo "Starting instance refresh for $ASG"
+
+              aws autoscaling start-instance-refresh \
+                --auto-scaling-group-name "$ASG" \
+                --preferences \
+                  '{"MinHealthyPercentage":50,"InstanceWarmup":300}'
+            else
+              echo "$ASG has desired capacity 0. No refresh required."
+            fi
+
+          done
