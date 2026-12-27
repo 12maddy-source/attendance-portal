@@ -104,7 +104,19 @@ const Dashboard: React.FC = () => {
 </div>
       </header>
 
-      <div style={styles.content}>
+            <div style={styles.content}>
+
+        <div style={{
+          ...styles.card,
+          backgroundColor: '#e8f4ff',
+          borderLeft: '5px solid #007bff'
+        }}>
+          <h2>Welcome to Your Attendance Portal</h2>
+          <p>
+            Manage your daily attendance, track working hours
+            and view your attendance history in one place.
+          </p>
+        </div>
         <div style={styles.card}>
           <h2>Today's Attendance</h2>
           {message && <div style={styles.message}>{message}</div>}
